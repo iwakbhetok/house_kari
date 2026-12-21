@@ -6,6 +6,11 @@ const CMS_URL = process.env.NEXT_PUBLIC_CMS_URL || 'http://localhost:3001';
 export default async function handler(req, res) {
   const { id } = req.query;
 
+  // Product ids are numeric; Payload 500s on anything else (e.g. literal "[id]").
+  if (!/^\d+$/.test(String(id))) {
+    return res.status(404).json({ message: 'Product not found' });
+  }
+
   try {
     const response = await axios.get(`${CMS_URL}/api/products/${id}`, {
       params: { depth: 2, locale: 'all' },
@@ -34,6 +39,10 @@ export default async function handler(req, res) {
       },
     });
   } catch (error) {
+    // Payload answers 404 for unknown ids (and for junk like the literal "[id]")
+    if (error.response?.status === 404 || error.response?.status === 400) {
+      return res.status(404).json({ message: 'Product not found' });
+    }
     console.error('Error fetching product detail:', error.message);
     res.status(500).json({ message: 'Failed to fetch data', error: error.message });
   }

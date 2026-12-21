@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { tagUrl } from '@/lib/outbound';
-import { SITE_NAME } from '@/lib/seo';
+import { SITE_NAME, cleanPath, localizedUrl, INDEXED_LOCALES, DEFAULT_LOCALE } from '@/lib/seo';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import styles from '@/styles/Header.module.css';
@@ -95,17 +95,21 @@ const Header = () => {
     setOpenDropdown(null);
   };
 
-  const createAlternateLinks = () => {
-    const locales = ['en', 'id', 'zh'];
-    return locales.map((locale) => (
+  // Build from asPath (the real URL), never pathname — pathname is the route
+  // pattern (e.g. /article/[id]) and leaked literal "[id]" URLs into Google.
+  const seoPath = cleanPath(asPath);
+  const createSeoLinks = () => [
+    <link key="canonical" rel="canonical" href={localizedUrl(seoPath, router.locale)} />,
+    ...INDEXED_LOCALES.map((locale) => (
       <link
-        key={locale}
+        key={`alternate-${locale}`}
         rel="alternate"
         hrefLang={locale}
-        href={`/${locale}${pathname}`}
+        href={localizedUrl(seoPath, locale)}
       />
-    ));
-  };
+    )),
+    <link key="alternate-x-default" rel="alternate" hrefLang="x-default" href={localizedUrl(seoPath, DEFAULT_LOCALE)} />,
+  ];
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -406,8 +410,7 @@ const Header = () => {
         <title>{SITE_NAME}</title>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <link rel="icon" href="/favicon.ico" />
-        {createAlternateLinks()}
-        <link rel="alternate" hrefLang="x-default" href={asPath} />
+        {createSeoLinks()}
       </Head>
       <div className={styles.heading_layout}>
       <div

@@ -6,6 +6,11 @@ module.exports = {
   compress: true,
   poweredByHeader: false,
 
+  // Duplicate-URL redirects (www, /zh, staging noindex) live in proxy.js.
+  // Don't add them as redirects() here: with i18n on, Next has already
+  // prefixed the default locale, so '/en/:path*' also matches '/contact' and
+  // loops, and host redirects leak '/en/' into the destination.
+
   env: {
     BASE_URL: process.env.BASE_URL || 'http://localhost:3000',
   },

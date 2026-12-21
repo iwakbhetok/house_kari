@@ -190,13 +190,7 @@ useEffect(() => {
           const response = await axios.get('/api/all-recipes');
           const recipes = response.data.data;
 
-          // Shuffle the recipes array
-          for (let i = recipes.length - 1; i > 0; i--) {
-              const j = Math.floor(Math.random() * (i + 1));
-              [recipes[i], recipes[j]] = [recipes[j], recipes[i]];
-          }
-
-          // Limit to 7 recipes
+          // API returns newest first (sort: -publishedAt); show the latest 7
           const limitedRecipes = recipes.slice(0, 7);
 
           setRecipeList(limitedRecipes);

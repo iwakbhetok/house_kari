@@ -28,6 +28,9 @@ export async function getServerSideProps(context) {
       const apiBase = getApiBaseUrl(context);
       const response = await fetch(`${apiBase}/${id}`);
       // const response = await fetch(`${API_PRODUCT_DETAIL_URL}/${id}`);
+      if (response.status === 404) {
+        return { notFound: true };
+      }
       if (!response.ok) {
         throw new Error('Failed to fetch product detail');
       }

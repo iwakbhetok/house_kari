@@ -36,6 +36,9 @@ export async function getServerSideProps(context) {
     const host = context.req.headers.host;
     const response = await fetch(`${protocol}://${host}/api/article-detail/${id}`);
 
+      if (response.status === 404) {
+        return { notFound: true };
+      }
       if (!response.ok) {
         throw new Error('Failed to fetch product detail');
       }
