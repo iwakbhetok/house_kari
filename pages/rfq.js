@@ -51,6 +51,16 @@ export async function getStaticProps({ locale }) {
           }))
       : [];
 
+  // Never cache made-up prices. Outside `next build`, a CMS failure (or an
+  // empty RFQ catalog) throws: Next then keeps serving the last good page and
+  // retries on the next request. The FALLBACK_* values are only used at build
+  // time, so the build does not fail when the CMS is down.
+  const cmsFailed = productsRes.status === "rejected" || settingsRes.status === "rejected" || !cmsProducts.length;
+  if (cmsFailed && process.env.NEXT_PHASE !== "phase-production-build") {
+    throw new Error("RFQ: CMS data unavailable, keeping the previously generated page");
+  }
+  if (cmsFailed) console.warn("RFQ: CMS unavailable at build time, using fallback catalog until the first revalidation");
+
   const settings = settingsRes.status === "fulfilled" ? settingsRes.value.data || {} : {};
   const activeMethods = (settings.shipmentMethods || []).filter((m) => m.isActive !== false && m.name);
   const shipmentOptions = activeMethods.length
@@ -71,7 +81,10 @@ export async function getStaticProps({ locale }) {
       retailThreshold: settings.retailThreshold || FALLBACK_RETAIL_THRESHOLD,
       minOrderCartons: settings.minOrderCartons || FALLBACK_MIN_ORDER_CARTONS,
     },
-    revalidate: 60, // CMS edits show up on the site within ~1 minute
+    // CMS edits refresh this page instantly through /api/revalidate (called by
+    // the CMS afterChange hooks). This timer is only a safety net; a page built
+    // from fallback data is retried after 1 second.
+    revalidate: cmsFailed ? 1 : 300,
   };
 }
 
