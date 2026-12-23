@@ -8,11 +8,70 @@ import { useTranslation, Trans } from "next-i18next";
 import { FaWhatsapp, FaPlus } from "react-icons/fa";
 import { IoCheckmark } from "react-icons/io5";
 
+const CMS_URL = process.env.NEXT_PUBLIC_CMS_URL || "http://localhost:3001";
+
+// Products, prices and shipment methods are managed in Payload CMS:
+//   - Catalog → Products: "Price per carton" + tick "Available for RFQ"
+//   - RFQ Module → RFQ Settings: shipment methods, price threshold, minimum order
+// The FALLBACK_* values below are only used if the CMS is unreachable or not configured yet.
 export async function getStaticProps({ locale }) {
+  const cmsLocale = ["en", "id"].includes(locale) ? locale : "en";
+
+  const [productsRes, settingsRes] = await Promise.allSettled([
+    axios.get(`${CMS_URL}/api/products`, {
+      params: {
+        "where[availableForRfq][equals]": true,
+        "where[status][equals]": "active",
+        sort: "sortOrder",
+        limit: 100,
+        depth: 0,
+        locale: cmsLocale,
+      },
+      timeout: 8000,
+    }),
+    axios.get(`${CMS_URL}/api/globals/rfq-settings`, {
+      params: { depth: 0 },
+      timeout: 8000,
+    }),
+  ]);
+
+  if (productsRes.status === "rejected") console.error("RFQ: failed to load products from CMS:", productsRes.reason?.message);
+  if (settingsRes.status === "rejected") console.error("RFQ: failed to load rfq-settings from CMS:", settingsRes.reason?.message);
+
+  const cmsProducts =
+    productsRes.status === "fulfilled"
+      ? (productsRes.value.data?.docs || [])
+          .filter((p) => typeof p.pricePerCarton === "number" && p.pricePerCarton > 0)
+          .map((p) => ({
+            id: p.id,
+            name: p.name,
+            pricePerCarton: p.pricePerCarton,
+            unitsPerCarton: p.unitsPerCarton ?? null,
+            shelfLifeMonths: p.shelfLifeMonths ?? null,
+          }))
+      : [];
+
+  const settings = settingsRes.status === "fulfilled" ? settingsRes.value.data || {} : {};
+  const activeMethods = (settings.shipmentMethods || []).filter((m) => m.isActive !== false && m.name);
+  const shipmentOptions = activeMethods.length
+    ? ["international", "domestic"]
+        .map((region) => ({
+          group: region,
+          labelKey: `rfq.step2.${region}`,
+          options: activeMethods.filter((m) => m.region === region).map((m) => m.name),
+        }))
+        .filter((g) => g.options.length)
+    : FALLBACK_SHIPMENT_OPTIONS;
+
   return {
     props: {
       ...(await serverSideTranslations(locale, ["common"])),
+      products: cmsProducts.length ? cmsProducts : FALLBACK_PRODUCTS,
+      shipmentOptions,
+      retailThreshold: settings.retailThreshold || FALLBACK_RETAIL_THRESHOLD,
+      minOrderCartons: settings.minOrderCartons || FALLBACK_MIN_ORDER_CARTONS,
     },
+    revalidate: 60, // CMS edits show up on the site within ~1 minute
   };
 }
 
@@ -41,8 +100,8 @@ const PHONE_CODES = [
   { code: "+84", country: "Vietnam" },
 ];
 
-// ─── Static product catalog (replace with Payload CMS fetch later) ────────────
-const PRODUCTS = [
+// ─── Fallback catalog (used only when the CMS is unavailable) ────────────────
+const FALLBACK_PRODUCTS = [
   { id: 1, name: "House Japanese Curry Original 935g", pricePerCarton: 285000, unitsPerCarton: 20, shelfLifeMonths: 18 },
   { id: 2, name: "House Japanese Curry Spicy 935g",    pricePerCarton: 285000, unitsPerCarton: 20, shelfLifeMonths: 18 },
   { id: 3, name: "House Japanese Curry Original 300g", pricePerCarton: 195000, unitsPerCarton: 60, shelfLifeMonths: 18 },
@@ -52,18 +111,18 @@ const PRODUCTS = [
   { id: 7, name: "House Brown Roux 1kg",               pricePerCarton: 250000, unitsPerCarton: 20, shelfLifeMonths: 18 },
 ];
 
-const RETAIL_THRESHOLD = 5;  // ≤ 5 cartons per item → show price; > 5 → quote
-const MIN_ORDER_CARTONS = 5; // total cart must reach this to proceed
+const FALLBACK_RETAIL_THRESHOLD = 5;  // ≤ N cartons per item → show price; > N → quote
+const FALLBACK_MIN_ORDER_CARTONS = 5; // total cart must reach this to proceed
 
-// ─── Shipment options ─────────────────────────────────────────────────────────
-const SHIPMENT_OPTIONS = [
+// ─── Fallback shipment options ────────────────────────────────────────────────
+const FALLBACK_SHIPMENT_OPTIONS = [
   {
-    group: "International",
+    group: "international",
     labelKey: "rfq.step2.international",
     options: ["Ray Speed", "DHL", "General Cargo - AIR", "General Cargo - Ocean"],
   },
   {
-    group: "Domestic",
+    group: "domestic",
     labelKey: "rfq.step2.domestic",
     options: ["Mas Cargo - LAND", "Mas Cargo - AIR", "Deliveree", "Trucking Delivery"],
   },
@@ -99,7 +158,12 @@ const STEPS = [
 ];
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
-export default function RFQPage() {
+export default function RFQPage({
+  products: PRODUCTS,
+  shipmentOptions: SHIPMENT_OPTIONS,
+  retailThreshold: RETAIL_THRESHOLD,
+  minOrderCartons: MIN_ORDER_CARTONS,
+}) {
   const { t } = useTranslation("common");
   const [step, setStep] = useState(1);
   const [quoteNumber, setQuoteNumber] = useState("");
