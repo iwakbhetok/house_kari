@@ -588,6 +588,27 @@
   font-style: italic;
 }
 
+/* No products open for RFQ */
+.noProducts {
+  text-align: center;
+  padding-top: 56px;
+  padding-bottom: 56px;
+}
+.noProducts h3 {
+  color: #FCF1D2;
+  font-size: 1.6vw;
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+.noProducts p {
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 1.05vw;
+  line-height: 1.6;
+  text-wrap: balance;
+  max-width: 560px;
+  margin: 0 auto 28px;
+}
+
 /* Product table */
 .tableWrap {
   overflow-x: auto;
@@ -1000,6 +1021,8 @@
   .shipmentCard { font-size: 3.2vw; padding: 2.5vw 3.5vw; }
   .addBtn { font-size: 3.5vw; padding: 2.8vw 5vw; }
   .emptyMsg { font-size: 3.2vw; }
+  .noProducts h3 { font-size: 5vw; }
+  .noProducts p { font-size: 3.5vw; }
   .productTable th { font-size: 2.5vw; padding: 0 8px 8px; }
   .productTable td { font-size: 3vw; padding: 10px 8px; }
 

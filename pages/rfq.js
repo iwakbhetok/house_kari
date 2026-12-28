@@ -13,7 +13,15 @@ const CMS_URL = process.env.NEXT_PUBLIC_CMS_URL || "http://localhost:3001";
 // Products, prices and shipment methods are managed in Payload CMS:
 //   - Catalog → Products: "Price per carton" + tick "Available for RFQ"
 //   - RFQ Module → RFQ Settings: shipment methods, price threshold, minimum order
-// The FALLBACK_* values below are only used if the CMS is unreachable or not configured yet.
+// The page lists exactly the products ticked in the CMS. If none are ticked it
+// says so. FALLBACK_* values are only used if the CMS is unreachable.
+
+// Several CMS products share a name and differ only by weight, so show both.
+const withWeight = (name, weight) => {
+  const w = (weight || "").trim();
+  return w && !name.toLowerCase().includes(w.toLowerCase()) ? `${name} ${w}` : name;
+};
+
 export async function getStaticProps({ locale }) {
   const cmsLocale = ["en", "id"].includes(locale) ? locale : "en";
 
@@ -44,30 +52,28 @@ export async function getStaticProps({ locale }) {
           .filter((p) => typeof p.pricePerCarton === "number" && p.pricePerCarton > 0)
           .map((p) => ({
             id: p.id,
-            name: p.name,
+            name: withWeight(p.name, p.weight),
             pricePerCarton: p.pricePerCarton,
             unitsPerCarton: p.unitsPerCarton ?? null,
             shelfLifeMonths: p.shelfLifeMonths ?? null,
           }))
       : [];
 
-  // Never cache made-up prices. In production, a CMS failure (or an empty RFQ
-  // catalog) throws: Next then keeps serving the last good page and retries on
-  // the next request. The FALLBACK_* values are only used at build time and in
-  // `next dev`, so neither breaks when the CMS has no usable data.
-  const cmsProblem =
-    productsRes.status === "rejected" || settingsRes.status === "rejected"
-      ? "CMS request failed (see the error above)"
-      : !cmsProducts.length
-        ? 'no active CMS product has "Available for RFQ" ticked and a price per carton above 0'
-        : null;
-  const cmsFailed = Boolean(cmsProblem);
+  if (productsRes.status === "fulfilled" && !cmsProducts.length) {
+    console.warn('RFQ: no active CMS product has "Available for RFQ" ticked and a price per carton above 0');
+  }
+
+  // Never cache made-up prices. In production a failed CMS request throws: Next
+  // then keeps serving the last good page and retries on the next request. The
+  // FALLBACK_* values are only used at build time and in `next dev`. An empty
+  // RFQ catalog is a valid CMS answer, not a failure.
+  const cmsFailed = productsRes.status === "rejected" || settingsRes.status === "rejected";
   const canUseFallback =
     process.env.NODE_ENV === "development" || process.env.NEXT_PHASE === "phase-production-build";
   if (cmsFailed && !canUseFallback) {
-    throw new Error(`RFQ: ${cmsProblem}; keeping the previously generated page`);
+    throw new Error("RFQ: CMS request failed; keeping the previously generated page");
   }
-  if (cmsFailed) console.warn(`RFQ: ${cmsProblem}; using the fallback catalog (placeholder prices)`);
+  if (cmsFailed) console.warn("RFQ: CMS request failed; using fallback values for the missing data");
 
   const settings = settingsRes.status === "fulfilled" ? settingsRes.value.data || {} : {};
   const activeMethods = (settings.shipmentMethods || []).filter((m) => m.isActive !== false && m.name);
@@ -84,7 +90,7 @@ export async function getStaticProps({ locale }) {
   return {
     props: {
       ...(await serverSideTranslations(locale, ["common"])),
-      products: cmsProducts.length ? cmsProducts : FALLBACK_PRODUCTS,
+      products: productsRes.status === "fulfilled" ? cmsProducts : FALLBACK_PRODUCTS,
       shipmentOptions,
       retailThreshold: settings.retailThreshold || FALLBACK_RETAIL_THRESHOLD,
       minOrderCartons: settings.minOrderCartons || FALLBACK_MIN_ORDER_CARTONS,
@@ -132,6 +138,7 @@ const FALLBACK_PRODUCTS = [
   { id: 7, name: "House Brown Roux 1kg",               pricePerCarton: 250000, unitsPerCarton: 20, shelfLifeMonths: 18 },
 ];
 
+const WHATSAPP_NUMBER = "628119069464";
 const FALLBACK_RETAIL_THRESHOLD = 5;  // ≤ N cartons per item → show price; > N → quote
 const FALLBACK_MIN_ORDER_CARTONS = 5; // total cart must reach this to proceed
 
@@ -216,7 +223,7 @@ export default function RFQPage({
   }, [phoneCodeOpen]);
 
   // Step 2
-  const [selectedProductId, setSelectedProductId] = useState(PRODUCTS[0].id);
+  const [selectedProductId, setSelectedProductId] = useState(PRODUCTS[0]?.id ?? "");
   const [quantity, setQuantity] = useState(1);
   const [cartItems, setCartItems] = useState([]);
   const [productError, setProductError] = useState("");
@@ -267,6 +274,7 @@ export default function RFQPage({
     setQuantity((q) => Math.max(1, q + delta));
 
   const handleAddProduct = () => {
+    if (!currentProduct) return;
     if (qtyError) { setProductError(qtyError); return; }
     setProductError("");
     const existing = cartItems.findIndex((item) => item.productId === currentProduct.id);
@@ -354,7 +362,7 @@ export default function RFQPage({
 
   // ── WhatsApp deep link ────────────────────────────────────────────────
   const waText = t("rfq.whatsapp.message", { quoteNumber });
-  const waUrl = `https://wa.me/628119069464?text=${encodeURIComponent(waText)}`;
+  const waUrl = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(waText)}`;
 
   return (
     <>
@@ -524,8 +532,31 @@ export default function RFQPage({
             </>
           )}
 
+          {/* ══════ STEP 2 — NO PRODUCTS OPEN FOR RFQ ═════════════════════════ */}
+          {step === 2 && !PRODUCTS.length && (
+            <>
+              <div className={styles.sectionHeader}>
+                <h2>{t("rfq.step2.heading")}</h2>
+              </div>
+              <div className={`${styles.formCard} ${styles.noProducts}`}>
+                <h3>{t("rfq.step2.noProductsTitle")}</h3>
+                <p>{t("rfq.step2.noProductsText")}</p>
+                <a
+                  href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(t("rfq.step2.noProductsWaMessage"))}`}
+                  data-track-location="rfq_no_products"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={styles.btnWhatsApp}
+                >
+                  <FaWhatsapp size={18} />
+                  {t("rfq.step2.noProductsBtn")}
+                </a>
+              </div>
+            </>
+          )}
+
           {/* ══════ STEP 2 — PRODUCTS ═════════════════════════════════════════ */}
-          {step === 2 && (
+          {step === 2 && PRODUCTS.length > 0 && (
             <>
               <div className={styles.sectionHeader}>
                 <h2>{t("rfq.step2.heading")}</h2>
