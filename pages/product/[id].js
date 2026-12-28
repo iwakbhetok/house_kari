@@ -256,7 +256,7 @@ const ProductDetails = () => {
         <meta name="description" content={toDescription(detail ? getProductDesc(detail) : '', t('seo.productFallback'))} />
       </Head>
       <div className={banner.bannerStyle}>
-        <img src="/images/product_page_banner.png" alt="House Kari Website" />
+        <img src="/images/banner-page-product.webp" alt="House Kari Website" />
       </div>
       <div className={banner.breadcrumbs}>
         <p>{t('menu.home')} / {t('menu.product')} / <span>{stripH1Tags(getProductName(detail))}</span></p>

@@ -172,7 +172,7 @@ export default function Product() {
         <meta name="description" content={t('seo.product')} />
       </Head>
       <div className={banner.bannerStyle}>
-        <img src="/images/product_page_banner.png" alt="House Kari Website"/>
+        <img src="/images/banner-page-product.webp" alt="House Kari Website"/>
       </div>
       <div className={banner.breadcrumbs}>
         <p>{t('menu.home')} / <span>{t('menu.product')}</span></p> 

@@ -15,9 +15,12 @@ export async function getStaticProps({ locale }) {
   };
 }
 
+// POC: true = full-width image footer, false = standard footer
+const FOOTER_FULL_IMAGE = true;
+
 const Footer = () => { 
   const { t } = useTranslation('common');
-  const [themeHeader, setThemeHeader] = useState ([]);
+  const [themeFooter, setThemeFooter] = useState(null);
   const [address, setAddress] = useState ([]);
   const [loading, setLoading] = useState(true);
   const [socialMedia, setSocialMedia] = useState(true);
@@ -27,13 +30,9 @@ const Footer = () => {
       try {
         const response = await fetch(`/api/theme-image`);
         const data = await response.json();
-        if (data && data.data && data.data.footer) {
-          setThemeHeader(data.data.footer);
-        } else {
-          setThemeHeader(null); // Ensure themeHeader is null if no valid data
-        }
+        setThemeFooter(data?.data || null);
       } catch (error) {
-        console.error('Error fetching header image:', error);
+        console.error('Error fetching footer image:', error);
       } finally {
         setLoading(false); // Set loading to false once data is fetched
       }
@@ -82,6 +81,42 @@ const Footer = () => {
     fetchSocialMedia();
   }, []);
 
+  const copyright = (
+    <div className={styles.copyright}>
+      <span suppressHydrationWarning>{t('copyright', { year: new Date().getFullYear() })}</span>
+    </div>
+  );
+
+  // Company details stay as real text and links in the bar below the image.
+  if (FOOTER_FULL_IMAGE) {
+    return (
+      <>
+      <footer className={styles.footer_full}>
+        <img
+          src="/images/footer_full.webp"
+          alt="Selamat Tahun Baru 2027 - House Kari ala Jepang"
+          className={styles.full_image}
+        />
+        <div className={styles.full_bar}>
+          <strong>PT HOUSE AND VOX INDONESIA</strong>
+          <p>{address.address}</p>
+          <Link href='/privacy-policy'>{t('privacyPolicy')}</Link>
+          {socialMedia.length > 0 && (
+            <div className={styles.full_social}>
+              {socialMedia.map((item, index) => (
+                <Link key={index} href={item.link} target='_blank' rel='noopener noreferrer'>
+                  <img src={item.image || ''} alt={item.name || 'Social media'} />
+                </Link>
+              ))}
+            </div>
+          )}
+        </div>
+      </footer>
+      {copyright}
+      </>
+    );
+  }
+
   return (
     <>
     <footer className={styles.footer}>
@@ -121,14 +156,14 @@ const Footer = () => {
       )}
       </div>
       <div className={styles.img_footer}>
-      {themeHeader ? (
+      {themeFooter?.footer ? (
         <img
-          src={themeHeader}
+          src={themeFooter.footer}
           className="img_footer"
           alt="Theme Header"
         />
       ) : (
-        // Show the fallback image if themeHeader is null
+        // Show the fallback image if the CMS has no footer image
         <img
           src="/images/footer_img_product.png"
           className="img_footer"
@@ -137,9 +172,7 @@ const Footer = () => {
       )}
       </div>
     </footer>
-    <div className={styles.copyright}>
-      <span suppressHydrationWarning>{t('copyright', { year: new Date().getFullYear() })}</span>
-    </div>
+    {copyright}
     </>
   );
 };
