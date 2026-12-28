@@ -51,15 +51,23 @@ export async function getStaticProps({ locale }) {
           }))
       : [];
 
-  // Never cache made-up prices. Outside `next build`, a CMS failure (or an
-  // empty RFQ catalog) throws: Next then keeps serving the last good page and
-  // retries on the next request. The FALLBACK_* values are only used at build
-  // time, so the build does not fail when the CMS is down.
-  const cmsFailed = productsRes.status === "rejected" || settingsRes.status === "rejected" || !cmsProducts.length;
-  if (cmsFailed && process.env.NEXT_PHASE !== "phase-production-build") {
-    throw new Error("RFQ: CMS data unavailable, keeping the previously generated page");
+  // Never cache made-up prices. In production, a CMS failure (or an empty RFQ
+  // catalog) throws: Next then keeps serving the last good page and retries on
+  // the next request. The FALLBACK_* values are only used at build time and in
+  // `next dev`, so neither breaks when the CMS has no usable data.
+  const cmsProblem =
+    productsRes.status === "rejected" || settingsRes.status === "rejected"
+      ? "CMS request failed (see the error above)"
+      : !cmsProducts.length
+        ? 'no active CMS product has "Available for RFQ" ticked and a price per carton above 0'
+        : null;
+  const cmsFailed = Boolean(cmsProblem);
+  const canUseFallback =
+    process.env.NODE_ENV === "development" || process.env.NEXT_PHASE === "phase-production-build";
+  if (cmsFailed && !canUseFallback) {
+    throw new Error(`RFQ: ${cmsProblem}; keeping the previously generated page`);
   }
-  if (cmsFailed) console.warn("RFQ: CMS unavailable at build time, using fallback catalog until the first revalidation");
+  if (cmsFailed) console.warn(`RFQ: ${cmsProblem}; using the fallback catalog (placeholder prices)`);
 
   const settings = settingsRes.status === "fulfilled" ? settingsRes.value.data || {} : {};
   const activeMethods = (settings.shipmentMethods || []).filter((m) => m.isActive !== false && m.name);
@@ -358,7 +366,7 @@ export default function RFQPage({
       {/* ─── HERO ─────────────────────────────────────────────────────────── */}
       <div className={styles.hero}>
         <img
-          src="/images/rfq-hero.webp"
+          src="/images/banner-hero-rfq.webp"
           alt="RFQ Banner"
           onError={(e) => { e.target.src = "/images/banner-1.png"; }}
         />

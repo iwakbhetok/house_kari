@@ -333,7 +333,7 @@ export default function Contact() {
           </div>
         </div>
         <div className={styles.section2_image}>
-          <img src="/images/partner_image.png" alt="House Kari"/>
+          <img src="/images/partner_image.webp" alt="House Kari"/>
         </div>
       </div>
     </>
