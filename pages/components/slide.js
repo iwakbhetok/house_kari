@@ -107,7 +107,7 @@ const Slide = ({
         <div className={styles.product_banner}>
           <div className={styles.product_banner_image}>
             <Image
-              src='/images/product_banner.png'
+              src='/images/product_banner.webp'
               alt='House Kari Product'
               fill
               sizes="(max-width: 768px) 22vw, 13vw"
