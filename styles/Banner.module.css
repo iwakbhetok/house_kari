@@ -28,6 +28,10 @@
     .bannerStyle{
         height: 27vw;
     }
+    /* matches the 806x302 mobile banner so it isn't cropped */
+    .bannerProduct{
+        height: 37.47vw;
+    }
     .bannerStyle img{
         object-position: left;
     }
